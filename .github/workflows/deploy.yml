@@ -1,0 +1,57 @@
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Get files
+        uses: actions/checkout@v5
+
+      - name: Unzip website
+        run: |
+          set -e
+          mkdir -p _site _unzip
+          ZIP=""
+          if [ -f dokan-studio.zip ]; then ZIP=dokan-studio.zip; else ZIP=$(ls *.zip 2>/dev/null | head -n 1 || true); fi
+          if [ -n "$ZIP" ]; then
+            echo "Using $ZIP"
+            unzip -o -q "$ZIP" -d _unzip
+            ROOT=$(dirname "$(find _unzip -name index.html -not -path '*/__MACOSX/*' | head -n 1)")
+            cp -r "$ROOT"/. _site/
+          else
+            echo "No zip found, using repository files"
+            rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude '_unzip' ./ _site/
+          fi
+          if [ -f firebase-config.js ]; then cp firebase-config.js _site/firebase-config.js; fi
+          rm -rf _site/.github _site/firebase-rules.json
+          touch _site/.nojekyll
+          ls -la _site
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5
